@@ -782,6 +782,45 @@ async function main() {
         check('mở lại bài tập -> có kết quả lượt gần nhất + số lượt', [Boolean(r.body.lastAttempt), r.body.attemptCount], [true, 6])
         r = await api('GET', `/materials/courses/${SLUG}hsk3`, { token: tYes })
         check('trang khoá: tóm tắt điểm lượt gần nhất', r.body.exercise.last.autoCorrect, 4)
+
+        // ---- Trắc nghiệm: nối vế câu (lựa chọn dùng chung) + đọc hiểu (đoạn văn) ----
+        r = await api('PUT', exAdmin, { token: A, body: { sections: [{ type: 'choice', items: [{ text: '问题', options: ['A. 一'], answers: ['A'] }] }] } })
+        check('trắc nghiệm chỉ 1 lựa chọn -> 400', [r.status, /ít nhất 2 lựa chọn/.test(r.body.message)], [400, true])
+        r = await api('PUT', exAdmin, { token: A, body: { sections: [{ type: 'choice', items: [{ text: '问题', options: 'A. 一\nB. 二', answers: ['C'] }] }] } })
+        check('đáp án ngoài A–B -> 400', [r.status, /A–B/.test(r.body.message)], [400, true])
+        const choiceSections = [
+            {
+                type: 'choice',
+                options: 'A. 所以我们要早点儿去。\nB. 但是后来我更喜欢音乐了。',
+                items: [
+                    { text: '我小时候很喜欢画画，', answers: ['b'], explain: '我小时候很喜欢画画，但是后来我更喜欢音乐了。' },
+                    { text: '这家公园门票卖得很快，', answers: ['(A)'] },
+                ],
+            },
+            {
+                type: 'choice',
+                passage: '今天早上，我坐公交车去了颐和园玩儿。',
+                explain: 'Jīntiān zǎoshang…',
+                items: [{ text: '我怎么去颐和园？', options: ['A. 坐出租车', 'B. 坐公交车', 'C. 坐地铁'], answers: ['B'], explain: 'Đi xe buýt' }],
+            },
+        ]
+        r = await api('PUT', exAdmin, { token: A, body: { sections: choiceSections } })
+        check('lưu đề trắc nghiệm: bỏ "A." gõ sẵn, đáp án thành chữ cái, tiêu đề mặc định',
+            [r.status, r.body.exerciseCount, r.body.sections[0].options, r.body.sections[0].items.map((it) => it.answers[0]), r.body.sections[1].items[0].options, r.body.sections[1].title.startsWith('请选出正确答案')],
+            [200, 3, ['所以我们要早点儿去。', '但是后来我更喜欢音乐了。'], ['B', 'A'], ['坐出租车', '坐公交车', '坐地铁'], true])
+        r = await api('GET', exStudent, { token: tYes })
+        const cx = r.body.sections
+        check('đề trắc nghiệm gửi học viên: có đoạn văn + lựa chọn, KHÔNG có đáp án / lời giải',
+            [cx[1].passage, cx[0].options.length, cx[1].items[0].options.length, cx[0].items[0].blanks, ['answers', 'explain', 'Jīntiān', 'Đi xe buýt'].some((x) => JSON.stringify(cx).includes(x))],
+            ['今天早上，我坐公交车去了颐和园玩儿。', 2, 3, 1, false])
+        await MaterialExerciseAttempt.collection.updateMany({ student: yes._id }, { $set: { createdAt: new Date(Date.now() - 60000) } })
+        r = await api('POST', `${exStudent}/attempts`, {
+            token: tYes,
+            body: { answers: { [cx[0].items[0].id]: ['b'], [cx[0].items[1].id]: ['B'], [cx[1].items[0].id]: ['B', 'thừa'] } },
+        })
+        check('nộp trắc nghiệm: chấm theo chữ cái 2/3, kết quả kèm lời giải đoạn văn, không gọi AI',
+            [r.status, r.body.autoCorrect, r.body.autoTotal, r.body.results[cx[0].items[1].id].correct, r.body.answers[cx[1].items[0].id], r.body.sections[1].explain, r.body.ai.status],
+            [201, 2, 3, [false], ['B'], 'Jīntiān zǎoshang…', 'none'])
         r = await api('GET', exStudent, { token: tNo })
         check('học viên không có quyền khoá -> 403', [r.status, r.body.code], [403, 'MATERIAL_NO_ACCESS'])
         r = await api('GET', `/materials/videos/${video._id}/thumb`)

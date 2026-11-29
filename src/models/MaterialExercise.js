@@ -15,6 +15,13 @@ const mongoose = require('mongoose')
  *              viên tự gõ chữ Hán. Chấm tự động.
  *   sentence   Đặt câu với từ cho sẵn (+ hình). `word`, `image`, `sample` (câu
  *              mẫu). AI chấm (lib/aiGrader.js).
+ *   choice     Chọn đáp án đúng (A, B, C…). Hai kiểu:
+ *                - nối vế câu: `options` của PHẦN là các vế dùng chung, mỗi
+ *                  câu `text` là vế đầu;
+ *                - đọc hiểu: `passage` là đoạn văn, mỗi câu hỏi `text` có
+ *                  `options` riêng.
+ *              `answers` = [chữ cái đúng]. `explain` của phần (pinyin + nghĩa
+ *              đoạn văn) chỉ hiện sau khi nộp. Chấm tự động.
  *
  * Đáp án đúng nhiều cách thì ghi "有的/有些". `explain` / `sample` là lời giải
  * (chữ Hán, pinyin, nghĩa) — chỉ hiện SAU khi nộp bài, máy chủ không gửi trước.
@@ -30,6 +37,7 @@ const itemSchema = new mongoose.Schema(
         word: { type: String, default: '' },
         image: { type: String, default: '' },
         sample: { type: String, default: '' },
+        options: { type: [String], default: [] },
     },
     { _id: false }
 )
@@ -37,9 +45,13 @@ const itemSchema = new mongoose.Schema(
 const sectionSchema = new mongoose.Schema(
     {
         id: { type: String, required: true },
-        type: { type: String, enum: ['word_bank', 'pinyin', 'sentence'], required: true },
+        type: { type: String, enum: ['word_bank', 'pinyin', 'sentence', 'choice'], required: true },
         title: { type: String, default: '' },
         words: { type: [String], default: [] },
+        // Chỉ dạng choice.
+        passage: { type: String, default: '' },
+        options: { type: [String], default: [] },
+        explain: { type: String, default: '' },
         items: { type: [itemSchema], default: [] },
     },
     { _id: false }
