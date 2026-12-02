@@ -130,6 +130,7 @@ function cleanAnswers(raw) {
         correctPinyin: text(w?.correctPinyin, 500),
         correction: text(w?.correction, 500),
         correctionPinyin: text(w?.correctionPinyin, 500),
+        note: text(w?.note, 600),
     }))
 }
 

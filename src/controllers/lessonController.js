@@ -11,7 +11,7 @@ async function resolvePublishedCourse(curriculumSlug, courseSlug) {
     const curriculum = await Curriculum.findOne({ slug: curriculumSlug, status: 'published' })
     if (!curriculum) return null
 
-    return Course.findOne({ curriculumId: curriculum._id, slug: courseSlug, status: 'published' })
+    return Course.findOne({ curriculumId: curriculum._id, slug: courseSlug, status: { $in: Course.OPEN_STATUSES } })
 }
 
 const listPublicLessonsByCourse = asyncHandler(async function listPublicLessonsByCourse(req, res) {

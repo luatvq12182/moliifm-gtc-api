@@ -76,6 +76,52 @@ const shortAnswerQuestionSchema = new mongoose.Schema(
     { _id: false }
 )
 
+// ----- DẠNG BÀI MỚI (khoá HSK 3 trở đi — theo file docx "Bài tập luyện tập") -----
+
+/**
+ * Điền từ thích hợp vào chỗ trống. `sentence` có chỗ trống viết "____";
+ * `options` là ô từ cho sẵn (A, B, C…); `answers` là đáp án theo thứ tự chỗ
+ * trống; `pinyin` là phiên âm cả câu đã điền — hiện sau khi học viên kiểm tra.
+ */
+const fillBlankQuestionSchema = new mongoose.Schema(
+    {
+        sentence: { type: String, required: true },
+        options: { type: [String], default: [] },
+        answers: { type: [String], default: [] },
+        pinyin: { type: String, default: '' },
+    },
+    { _id: false }
+)
+
+/**
+ * Viết chữ Hán dựa vào phiên âm. `blankPinyin[i]` hiện trên chỗ trống thứ i,
+ * học viên gõ chữ Hán; `answers[i]` là chữ đúng ("有的/有些" = nhận cả hai).
+ */
+const pinyinWriteQuestionSchema = new mongoose.Schema(
+    {
+        sentence: { type: String, required: true },
+        blankPinyin: { type: [String], default: [] },
+        answers: { type: [String], default: [] },
+        pinyin: { type: String, default: '' },
+    },
+    { _id: false }
+)
+
+/**
+ * Đặt câu với từ / cấu trúc cho sẵn + hình. AI chấm (lib/aiGrader.js) qua
+ * POST /api/lesson-attempts/grade-sentence; câu mẫu chỉ để tham khảo.
+ */
+const makeSentenceQuestionSchema = new mongoose.Schema(
+    {
+        word: { type: String, required: true },
+        image: { type: String, default: '' },
+        sample: { type: String, default: '' },
+        samplePinyin: { type: String, default: '' },
+        sampleVi: { type: String, default: '' },
+    },
+    { _id: false }
+)
+
 const videoSchema = new mongoose.Schema(
     {
         title: { type: String, trim: true, default: '' },
@@ -104,6 +150,9 @@ const videoSchema = new mongoose.Schema(
             trueFalse: { type: [trueFalseQuestionSchema], default: [] },
             sentenceOrder: { type: [sentenceOrderQuestionSchema], default: [] },
             shortAnswer: { type: [shortAnswerQuestionSchema], default: [] },
+            fillBlank: { type: [fillBlankQuestionSchema], default: [] },
+            pinyinWrite: { type: [pinyinWriteQuestionSchema], default: [] },
+            makeSentence: { type: [makeSentenceQuestionSchema], default: [] },
         },
     },
     { _id: false }

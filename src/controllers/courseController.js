@@ -23,7 +23,7 @@ const getPublicCourse = asyncHandler(async function getPublicCourse(req, res) {
     const course = await Course.findOne({
         curriculumId: curriculum._id,
         slug: req.params.courseSlug,
-        status: 'published',
+        status: { $in: Course.OPEN_STATUSES },
     })
     if (!course) {
         res.status(404)
