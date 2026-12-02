@@ -10,7 +10,9 @@ const courseSchema = new mongoose.Schema(
         level: { type: String, trim: true, default: '' }, // "Sơ cấp"
         certificate: { type: String, trim: true, default: '' }, // "HSK 1"
         order: { type: Number, default: 0 },
-        status: { type: String, enum: ['draft', 'published'], default: 'draft' },
+        // unlisted = ẩn khỏi danh sách khoá học của giáo trình nhưng vẫn vào được
+        // bằng link trực tiếp (để trung tâm chạy thử trước khi mở cho học viên).
+        status: { type: String, enum: ['draft', 'published', 'unlisted'], default: 'draft' },
     },
     { timestamps: true }
 )
@@ -19,4 +21,8 @@ const courseSchema = new mongoose.Schema(
 // thống — "hsk1" có thể tồn tại ở cả GTC 2.0 lẫn GTC 3.0 cùng lúc
 courseSchema.index({ curriculumId: 1, slug: 1 }, { unique: true })
 
-module.exports = mongoose.model('Course', courseSchema)
+const Course = mongoose.model('Course', courseSchema)
+// Trạng thái vào được bằng link trực tiếp (trang khoá, bài học, AI chấm).
+Course.OPEN_STATUSES = ['published', 'unlisted']
+
+module.exports = Course
