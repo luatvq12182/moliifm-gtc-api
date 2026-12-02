@@ -20,6 +20,8 @@ const answerSchema = new mongoose.Schema(
         // Chỉ dạng Đúng/Sai: câu sửa lại cho đúng khi nhận định là Sai.
         correction: String,
         correctionPinyin: String,
+        // Nhận xét của AI (dạng "Đặt câu"), vd. "Đạt — Câu đúng, tự nhiên."
+        note: String,
     },
     { _id: false }
 )

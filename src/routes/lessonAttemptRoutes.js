@@ -8,6 +8,7 @@ const {
     getMyLessonAttempt,
     getMyRecording,
 } = require('../controllers/lessonAttemptController')
+const { gradeLessonSentence } = require('../controllers/lessonAiController')
 const { protectStudent } = require('../middleware/auth')
 
 const router = express.Router()
@@ -25,6 +26,9 @@ router.get('/', listMyLessonAttempts)
 router.get('/current', getCurrentAttempt)
 router.put('/current', saveCurrentAttempt)
 router.delete('/current', discardCurrentAttempt)
+
+// AI chấm một câu "Đặt câu với từ cho sẵn + hình" (POST nên không đụng '/:id').
+router.post('/grade-sentence', gradeLessonSentence)
 
 // Đặt TRƯỚC '/:id' — để sau thì 'recordings' bị hiểu là một id lượt học.
 router.get('/recordings/:attemptId', getMyRecording)
