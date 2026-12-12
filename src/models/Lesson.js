@@ -63,6 +63,8 @@ const sentenceOrderQuestionSchema = new mongoose.Schema(
     {
         words: { type: [sentenceOrderWordSchema], required: true },
         correctSentence: { type: String, required: true },
+        // Các cách sắp xếp khác cũng đúng (vd. đảo trạng ngữ thời gian lên đầu câu).
+        altSentences: { type: [String], default: [] },
     },
     { _id: false }
 )
