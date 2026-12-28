@@ -55,6 +55,34 @@ function progressView(p, durationSec, { withSegments = false } = {}) {
     return view
 }
 
+/**
+ * Điều kiện làm đề (khách chốt): xem xong TẤT CẢ video "Bí kíp đạt điểm cao
+ * cùng cô Molii" đã xuất bản của cấp đó — "xem xong" như dấu ✓ Đã xem (đếm phần
+ * thực sự phát, tua qua không tính). Cấp chưa có video nào thì không khoá.
+ * Admin thêm video mới thì học viên phải xem nốt video đó.
+ */
+async function videoGate(studentId, levelId) {
+    const [videos, progress] = await Promise.all([
+        ExamVideo.find({ levelId, status: 'published' }).select('durationSec').lean(),
+        ExamVideoProgress.find({ student: studentId, levelId }).select('video watchedSec duration').lean(),
+    ])
+    const progressOf = new Map(progress.map((p) => [String(p.video), p]))
+    const watched = videos.filter((v) => {
+        const p = progressOf.get(String(v._id))
+        return p && isWatchComplete(p.watchedSec || 0, v.durationSec || p.duration || 0)
+    }).length
+    return { total: videos.length, watched, unlocked: watched >= videos.length }
+}
+
+function videosRequired(res, gate) {
+    res.status(403)
+    const err = new Error(
+        `Bạn cần xem xong cả ${gate.total} video "Bí kíp đạt điểm cao cùng cô Molii" mới được làm đề (đã xem ${gate.watched}/${gate.total}).`
+    )
+    err.appCode = 'EXAM_VIDEOS_REQUIRED'
+    return err
+}
+
 const visibleVideos = (levelId) => ExamVideo.find({ levelId, status: 'published' }).sort({ order: 1, createdAt: 1 })
 
 /** GET /api/exam/levels — chỉ những cấp học viên được vào. */
@@ -93,10 +121,11 @@ const getMyLevel = asyncHandler(async function getMyLevel(req, res) {
         throw new Error('Không tìm thấy cấp thi này.')
     }
     if (!hasAccess(req.student, level._id)) throw noAccess(res)
-    const [videos, progress, tests] = await Promise.all([
+    const [videos, progress, tests, gate] = await Promise.all([
         visibleVideos(level._id).lean(),
         ExamVideoProgress.find({ student: req.student._id, levelId: level._id }).lean(),
         myTests(req.student._id, level._id),
+        videoGate(req.student._id, level._id),
     ])
     const progressOf = new Map(progress.map((p) => [String(p.video), p]))
     res.json({
@@ -110,6 +139,7 @@ const getMyLevel = asyncHandler(async function getMyLevel(req, res) {
             progress: progressView(progressOf.get(String(v._id)), v.durationSec),
         })),
         tests,
+        gate,
     })
 })
 
@@ -256,6 +286,7 @@ const getMyTest = asyncHandler(async function getMyTest(req, res) {
         inProgressId: open?.status === 'in_progress' ? open._id : null,
         submittedCount,
         history: history.slice(0, 20).map((a) => ({ _id: a._id, submittedAt: a.submittedAt, ...scoreSummary(a.result) })),
+        gate: await videoGate(req.student._id, level._id),
         // Điền sẵn ô thông tin thí sinh.
         candidate: { name: req.student.name || '', phone: req.student.phone || '' },
     })
@@ -267,6 +298,9 @@ const getMyTest = asyncHandler(async function getMyTest(req, res) {
  */
 const startAttempt = asyncHandler(async function startAttempt(req, res) {
     const { test } = await loadVisibleTest(req, res)
+    // Chưa xem đủ video thì không cho vào thi — kể cả lượt đang làm dở.
+    const gate = await videoGate(req.student._id, test.levelId)
+    if (!gate.unlocked) throw videosRequired(res, gate)
     let open = await ExamAttempt.findOne({ student: req.student._id, testId: test._id, status: 'in_progress' }).lean()
     if (open) open = await advance(open)
     if (open?.status === 'in_progress') return res.json({ _id: open._id, resumed: true })
@@ -328,6 +362,12 @@ async function loadMyAttempt(req, res) {
         throw new Error('Không tìm thấy bài làm này.')
     }
     if (!hasAccess(req.student, attempt.levelId)) throw noAccess(res)
+    // Bài đang làm dở cũng khoá khi chưa xem đủ video (khách chốt). Bài đã nộp
+    // vẫn xem được kết quả.
+    if (attempt.status === 'in_progress') {
+        const gate = await videoGate(req.student._id, attempt.levelId)
+        if (!gate.unlocked) throw videosRequired(res, gate)
+    }
     return advance(attempt)
 }
 

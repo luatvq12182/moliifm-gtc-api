@@ -415,6 +415,25 @@ async function main() {
         [[['listening', 7, 30], ['review', 300, 0], ['reading', 1800, 30], ['writing', 1200, 10]], PHONES.yes])
     r = await api('GET', `/exam/tests/${test._id}`, { token: tNo })
     check('người không quyền xem đề -> 403', r.status, 403)
+
+    // Phải xem xong mọi video đã xuất bản của cấp mới được làm đề.
+    if (!(await ExamVideo.countDocuments({ levelId: level._id, status: 'published' }))) {
+        await ExamVideo.updateOne({ levelId: level._id }, { $set: { status: 'published', durationSec: 600 } })
+    }
+    const pubVideos = await ExamVideo.find({ levelId: level._id, status: 'published' }).lean()
+    await ExamVideoProgress.deleteMany({ student: yes._id, levelId: level._id })
+    r = await api('GET', `/exam/levels/${SLUG}hsk3`, { token: tYes })
+    check('chưa xem video -> trang cấp báo khoá', [r.body.gate.unlocked, r.body.gate.watched, r.body.gate.total], [false, 0, pubVideos.length])
+    r = await api('POST', `/exam/tests/${test._id}/attempts`, { token: tYes, body: { name: 'Thí sinh A', phone: PHONES.yes } })
+    check('chưa xem đủ video -> không cho vào thi (403 EXAM_VIDEOS_REQUIRED)', [r.status, r.body.code], [403, 'EXAM_VIDEOS_REQUIRED'])
+    const watchAll = () => Promise.all(pubVideos.map((v) => ExamVideoProgress.updateOne(
+        { student: yes._id, video: v._id },
+        { $set: { levelId: level._id, position: 0, duration: v.durationSec || 600, watched: [], watchedSec: v.durationSec || 600 } },
+        { upsert: true })))
+    await watchAll()
+    r = await api('GET', `/exam/tests/${test._id}`, { token: tYes })
+    check('xem xong hết video -> mở đề', [r.body.gate.unlocked, r.body.gate.watched], [true, pubVideos.length])
+
     r = await api('POST', `/exam/tests/${test._id}/attempts`, { token: tYes, body: { name: 'Thí sinh A', phone: '123' } })
     check('vào thi: SĐT sai -> 400', r.status, 400)
     r = await api('POST', `/exam/tests/${test._id}/attempts`, { token: tYes, body: { name: '', phone: PHONES.yes } })
@@ -424,6 +443,10 @@ async function main() {
     check('vào thi -> tạo lượt làm, chuẩn hoá SĐT', [r.status, r.body.resumed, (await ExamAttempt.findById(att)).candidate.phone], [201, false, PHONES.yes])
     r = await api('POST', `/exam/tests/${test._id}/attempts`, { token: tYes, body: { name: 'Khác', phone: PHONES.yes } })
     check('vào lại khi đang làm dở -> trả đúng lượt cũ', [r.body._id, r.body.resumed], [att, true])
+    await ExamVideoProgress.updateOne({ student: yes._id, video: pubVideos[0]._id }, { $set: { watchedSec: 0 } })
+    r = await api('GET', `/exam/attempts/${att}`, { token: tYes })
+    check('bài đang làm dở cũng khoá khi chưa xem đủ video', [r.status, r.body.code], [403, 'EXAM_VIDEOS_REQUIRED'])
+    await watchAll()
 
     r = await api('GET', `/exam/attempts/${att}`, { token: tYes })
     let st = r.body
